@@ -1,0 +1,21 @@
+services:
+  relevo:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - path: backend/.env
+        required: false
+    environment:
+      DATA_DIR: /data
+      DATABASE_URL: sqlite:////data/relevo.db
+      FRONTEND_DIST: /app/frontend/dist
+      PORT: "8000"
+      TZ: Europe/Bucharest
+    volumes:
+      - relevo-data:/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  relevo-data:

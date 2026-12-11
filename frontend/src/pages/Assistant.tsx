@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Bot, Cog, Database, RotateCcw, SendHorizontal, Sparkles } from 'lucide-react'
-import { get, post } from '../lib/api'
+import { get, post, getDemoToken } from '../lib/api'
+import { SourceLinks, type PolicySource } from './Knowledge'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { Markdown } from '../components/Markdown'
@@ -14,6 +15,7 @@ interface ChatTurn {
   mode?: 'live' | 'demo'
   tools?: string[]
   error?: string | null
+  sources?: PolicySource[]
 }
 
 const STORAGE = 'relevo.chat'
@@ -21,7 +23,7 @@ const STORAGE = 'relevo.chat'
 export default function Assistant() {
   const { t, lang, errorText } = useI18n()
   const { user, meta } = useAuth()
-  const key = `${STORAGE}.${user?.id ?? 0}`
+  const key = `${STORAGE}.${getDemoToken()?.slice(-18) ?? 'main'}.${user?.id ?? 0}`
   const [turns, setTurns] = useState<ChatTurn[]>(() => {
     try {
       return JSON.parse(sessionStorage.getItem(key) ?? '[]') as ChatTurn[]
@@ -54,9 +56,9 @@ export default function Assistant() {
     setBusy(true)
     try {
       const history = next.slice(-20).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) }))
-      const res = await post<{ answer: string; mode: 'live' | 'demo'; tools_used: string[]; error?: string | null; proposals?: ActionProposal[] }>('/assistant/chat', { messages: history }, { lang })
+      const res = await post<{ answer: string; mode: 'live' | 'demo'; tools_used: string[]; error?: string | null; proposals?: ActionProposal[]; sources?: PolicySource[] }>('/assistant/chat', { messages: history }, { lang })
       setProposals((old) => [...old.filter((p) => !res.proposals?.some((n) => n.id === p.id)), ...(res.proposals ?? [])])
-      setTurns([...next, { role: 'assistant', content: res.answer, mode: res.mode, tools: res.tools_used, error: res.error ?? null }])
+      setTurns([...next, { role: 'assistant', content: res.answer, mode: res.mode, tools: res.tools_used, error: res.error ?? null, sources: res.sources }])
     } catch (err) {
       setTurns([...next, { role: 'assistant', content: `${t('asst.error')} (${errorText(err)})`, error: 'request' }])
     } finally {
@@ -113,6 +115,7 @@ export default function Assistant() {
               )}
               <div className={cx('max-w-[85%] rounded-2xl px-4 py-3', m.role === 'user' ? 'rounded-tr-sm bg-pine-600 text-sm text-white dark:bg-pine-700' : 'rounded-tl-sm border border-stone-200 bg-white dark:border-stone-800 dark:bg-stone-900')}>
                 {m.role === 'user' ? <p className="whitespace-pre-wrap">{m.content}</p> : <Markdown text={m.content} />}
+                {m.sources && <div className="mt-3"><SourceLinks sources={m.sources} /></div>}
                 {m.role === 'assistant' && (m.mode || (m.tools && m.tools.length > 0)) && (
                   <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-2 dark:border-stone-800">
                     {m.mode && <AiModeBadge mode={m.mode} error={m.error} />}

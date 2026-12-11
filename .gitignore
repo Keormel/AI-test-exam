@@ -5,7 +5,13 @@ backend/.venv/
 backend/.pytest_cache/
 backend/data/*.db
 backend/data/*.db-*
+backend/data/
+.pytest_cache/
+output/
+tmp/
 backend/.env
+demo/
+scripts/
 artifacts/
 # Node
 frontend/node_modules/

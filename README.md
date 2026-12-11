@@ -289,7 +289,7 @@ Manual check of the three flows (about five minutes):
 
 - SMTP sends notifications and approved welcome emails when configured and external actions are enabled. The demo defaults to external actions disabled. Notifications exist only inside the app.
 - Microsoft Graph supports calendar writes and Entra SSO groups. Direct Google Workspace, Slack and GitHub APIs, mailbox licensing, payroll and REVISAL filing are not implemented. Unmapped access tasks remain manual. E-signature supports native DocuSign or the optional adapter described below.
-- Documents remain text drafts until reviewed. Signature requests and completion polling use DocuSign or a configured adapter; native PDF rendering and embedded signing are not included.
+- Documents remain drafts until reviewed. PDF/DOCX export, PDF preview, uploads and version history are available. Signature requests and completion polling use DocuSign or a configured adapter; embedded signing is not included.
 - Authentication is built for a demo: signed tokens in browser storage, no password reset, no single sign-on, no rate limiting.
 - SQLite in a single file. Suitable for one office, not for concurrent heavy use.
 - Leave rules cover the common Romanian cases (annual, sick, unpaid, family events, parental). Collective agreements and part-time pro-rating are not modelled.
@@ -364,8 +364,59 @@ Run `backend/.venv/Scripts/python -m pytest backend/tests -q` on Windows (or `py
 ## Future development
 
 - Direct Google Workspace and Slack connectors beyond the supported Entra SSO mappings.
-- Native PDF export, embedded signing and additional e-signature providers.
+- Embedded signing and additional e-signature providers.
 - Half-day leave, part-time contracts and leave accrual policies per contract.
 - PostgreSQL and a migration tool for multi-company use.
 - Single sign-on and two-factor authentication.
 - Reports for payroll at month end.
+
+## Guided demonstration and decision inbox
+
+The login page offers **Try it in 2 minutes**. A visitor receives an independent, fictional SQLite workspace for 24 hours. The six steps use the application's real API: create and confirm a hire, request and approve leave, register a departure, and inspect the remaining human tasks. The tour switches between the manager and employee roles as needed. It does not tick off physical handover or signatures on the visitor's behalf.
+
+Role buttons on the login page also create isolated workspaces; switching roles keeps the same workspace. The **New demonstration** button creates a fresh workspace. The administrator's demo reset affects the current workspace. Signed session capabilities bind authentication tokens to the correct database. The main database is never cloned into a public demo: the template is built from the fictional seed data.
+
+Isolated demonstrations always use explicitly labelled simulated AI and cannot run the external automation worker or access main-database backups. The main worker never processes sandbox jobs. Sandbox files live under `DATA_DIR/demo-sessions`; expired files are cleaned when a new session is created. `DEMO_SESSION_LIMIT` defaults to 40 concurrent sessions. Use a stable `SECRET_KEY` so sessions survive server restarts. This is visitor isolation for a demo, not a multi-tenant production architecture.
+
+**My inbox** aggregates pending leave decisions, hire/departure confirmations, accessible draft documents, actionable tasks, and policy drafts for the administrator. It respects reporting lines and task assignments. Filters show decisions, documents, tasks, policies and overdue work. Cards open the relevant process or approval queue.
+
+Every process also shows three summaries: work already completed automatically, AI-generated drafts to review, and outstanding human tasks. These summaries are derived from actual task statuses.
+
+## Document files and candidate import
+
+The **Documents** tab now includes **Files and versions**. Select a document to upload a PDF, DOCX or UTF-8 TXT file, view its history, download the original attachment, preview the generated PDF, or export an editable DOCX. The process packet downloads generated PDFs plus a status manifest as ZIP. Attachments remain available in the document's version history; the generated packet does not include original attachments.
+
+Uploads are limited to 5 MB. PDFs must have at most 30 pages and must be unencrypted; extracted text is capped at 50,000 characters. Imported draft text is limited to the editor's 20,000-character maximum. Uploading a required document marks it received, while uploading a draft returns it to draft status. Approval still requires a person. Document revisions capture content/status changes, including approvals through the assistant. Existing documents without history get their first revision when changed; uploads preserve a baseline snapshot. Access to original files, exports and history requires access to the employee, independently of being assigned a task.
+
+PDF generation and page previews use PyMuPDF's Unicode fonts. DOCX generation uses escaped Office Open XML with explicit paragraph styles and A4 margins. Files are stored inside SQLite, so database backups include attachments and revisions. DOCX structure is tested; visual rendering in Word/LibreOffice was unavailable in the local verification environment.
+
+On the hiring form, **Fill from a resume** prepares first name, last name and position. It never creates an employee or decides to hire someone. In live mode, Gemini receives the uploaded PDF or extracted text and returns schema-constrained proposals with evidence quotes. The server keeps only quotes found in the extracted source text and values present in those quotes; the person reviews/edits them and explicitly applies them to the form. Scanned resumes without verifiable text therefore need manual entry. Without live AI, only explicit labelled fields such as `First name: Ioana` are extracted, and the result is labelled simulated.
+
+Database assistant tools continue to omit CNP, addresses, personal telephone numbers and personal email. Resume import explicitly sends the uploaded document to Gemini in live mode; policy Q&A sends retrieved passages. Use fictional resumes and policies for the public demonstration.
+
+## Versioned company policies
+
+The **Company policies** page lets the administrator upload PDF, DOCX, TXT or Markdown, assign a stable policy code, and choose visibility (all employees or HR/managers). Uploads are drafts until the administrator approves publication. A new approved version supersedes the previous version; version numbers and active versions have database uniqueness constraints.
+
+Policy search indexes only approved versions visible to the caller. Answers include immutable version/passage references and links back to the displayed source. Previously approved versions remain readable for source references but are excluded from new answers. The main assistant's `search_policies` tool also searches these uploaded versions. Retrieval uses local keyword scoring, so the question should share terms/language with the policy; no embedding service is required.
+
+The dedicated policy Q&A uses Gemini structured output in live mode and checks that cited IDs belong to retrieved passages. A failure or invalid citation returns the actual source excerpts labelled simulated. Sources are treated as data, not executable instructions. Publication does not silently change deterministic leave rules; changing those remains an explicit code/configuration decision.
+
+## Server deployment and backups
+
+The root `Dockerfile` builds React and serves it from FastAPI in one container. `compose.yaml` persists `/data` and exposes the app on `127.0.0.1:8000`, suitable for a local tunnel or reverse proxy. Docker Compose 2.24 or later supports the optional `backend/.env` file.
+
+1. Copy `backend/.env.example` to `backend/.env` and set a stable random `SECRET_KEY` (generate one with `python -c "import secrets; print(secrets.token_hex(32))"`).
+2. Keep `DEMO_MODE=true` and `EXTERNAL_ACTIONS_ENABLED=false` for the fictional public demo.
+3. Run `docker compose up --build -d`, then open `http://127.0.0.1:8000`.
+4. To share a locally running instance, use `cloudflared tunnel --url http://localhost:8000` after installing cloudflared. The computer and processes must remain running.
+
+For Railway, deploy the repository's root with its Dockerfile and `railway.json`, attach a persistent volume at `/data`, set `SECRET_KEY`, `DEMO_MODE=true`, `EXTERNAL_ACTIONS_ENABLED=false`, and `TZ=Europe/Bucharest`. `DATA_DIR=/data`, the SQLite URL, and the built frontend path are set in the image. Railway supplies `PORT`; no separate frontend service is needed. Keep one instance and one Uvicorn worker for SQLite and in-process scheduling. Sleeping/free services pause scheduled jobs and backups while asleep. A public deployment has not been created by these repository changes.
+
+`GET /api/health` checks the process; `GET /api/ready` checks database readiness and is used by container/platform health checks. Docker Compose restarts the container if its process exits. Docker's health status alone does not restart an unhealthy running process.
+
+`BACKUP_ENABLED=true` creates a main-database snapshot on startup and every 24 hours while the process is running, retaining seven verified snapshots in `DATA_DIR/backups`. Each snapshot is copied to a temporary restore database, checked with `integrity_check` and `foreign_key_check`, and verified for required tables. Administrators in the main workspace can create/check backups from Settings. The isolated public demo cannot trigger main backups. Demo-session databases are temporary and are not part of the main backup.
+
+Snapshots are local to the mounted disk; copy them to separate storage to cover disk loss. From `backend`, `python -m app.services.backups` creates a snapshot, and `python -m app.services.backups --verify /path/to/snapshot.sqlite` verifies a restore without changing the running database. To restore production, stop the application, retain the current database and its WAL/SHM files as a rollback copy, replace the database with the verified snapshot, then restart and check `/api/ready`.
+
+The GitHub Actions workflow builds the frontend, runs API tests, and runs `scripts/smoke_browser.py` with Chromium on pushes and pull requests. The browser check covers the real guided workflow, uploads, PDF/DOCX downloads, candidate import, policy publication/citations, the inbox and a mobile viewport against a temporary database. To run locally with Playwright installed: `python scripts/smoke_browser.py`. The frontend must be built first; on Windows the script uses the backend virtual environment and headless Edge. Docker Compose configuration was validated locally; the container image itself still requires verification with a running Docker Engine.

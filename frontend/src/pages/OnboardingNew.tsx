@@ -8,6 +8,7 @@ import { useI18n } from '../lib/i18n'
 import { useUi } from '../lib/ui-state'
 import type { ProcessFull } from '../lib/types'
 import { Button, Card, CardHeader, cx, ExecutorBadge, Field, Input, PageHeader, Select, Textarea } from '../components/ui'
+import { CandidateImport } from '../components/CandidateImport'
 
 const LEAD = /(head|lead|manager|director|șef)/i
 
@@ -95,6 +96,7 @@ export default function OnboardingNew() {
       <PageHeader title={t('onb.form.title')} subtitle={t('onb.form.subtitle')} />
       <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
         <form onSubmit={submit} className="space-y-5">
+          <CandidateImport onApply={fields => setForm(old => ({ ...old, ...Object.fromEntries(Object.entries(fields).filter(([key]) => ['first_name', 'last_name', 'position'].includes(key))) }))} />
           <Card>
             <CardHeader title={t('onb.form.person')} />
             <div className="grid gap-4 px-5 pb-5 sm:grid-cols-2">

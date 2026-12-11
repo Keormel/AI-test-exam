@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, get, post } from '../lib/api'
+import { api, get, post, getDemoToken } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { useUi } from '../lib/ui-state'
@@ -87,7 +87,7 @@ export function AutomationSettings() {
             {Object.entries(status.connectors).map(([key, ready]) => <Badge key={key} tone={ready ? 'green' : 'gray'}>{t(`auto.connector.${key}`)}: {t(ready ? 'auto.ready' : 'auto.missing')}</Badge>)}
           </div>
           <p className="text-xs text-stone-500">{t('auto.config_hint')}</p>
-          <Button variant="secondary" loading={busy} onClick={run}>{t('auto.run')}</Button>
+          <Button variant="secondary" loading={busy} disabled={!!getDemoToken()} onClick={run}>{t('auto.run')}</Button>
           {jobs.length === 0 ? <p className="text-sm text-stone-500">{t('auto.no_jobs')}</p> : <div className="max-h-[520px] overflow-auto rounded-xl border border-stone-200 dark:border-stone-800">
             <table className="w-full text-left text-xs"><thead className="bg-stone-50 dark:bg-stone-800"><tr>
               <th className="p-3">{t('auto.operation')}</th><th className="p-3">{t('auto.status')}</th><th className="p-3">{t('auto.when')}</th><th className="p-3">{t('auto.actions')}</th>

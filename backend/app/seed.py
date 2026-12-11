@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from .activity import notify
 from .ai import generators as gen
-from .config import settings
+from .config import settings, seeding_context
 from .database import Base, SessionLocal, engine
 from .models import (AuditLog, Department, Document, Employee, Equipment, LeaveRequest, Notification, Policy, Process,
                      SystemAccess, Task, User)
@@ -216,17 +216,16 @@ def _backdate_system_steps(p: Process) -> None:
             t.completed_at = p.created_at
 
 
-def reset_and_seed() -> None:
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
-    settings.seeding = True
-    previous = settings.ai_mode_setting
-    settings.ai_mode_setting = "demo"  # never call the API while seeding
+def reset_and_seed(target_engine=None, session_factory=None) -> None:
+    target_engine = target_engine if target_engine is not None else engine
+    session_factory = session_factory if session_factory is not None else SessionLocal
+    Base.metadata.drop_all(target_engine)
+    Base.metadata.create_all(target_engine)
+    flag = seeding_context.set(True)
     try:
-        asyncio.run(_seed()) if not _loop_running() else _run_in_thread()
+        asyncio.run(_seed(session_factory)) if not _loop_running() else _run_in_thread(session_factory)
     finally:
-        settings.ai_mode_setting = previous
-        settings.seeding = False
+        seeding_context.reset(flag)
 
 
 def _loop_running() -> bool:
@@ -237,28 +236,30 @@ def _loop_running() -> bool:
         return False
 
 
-def _run_in_thread() -> None:
+def _run_in_thread(session_factory) -> None:
     import threading
+    from contextvars import copy_context
 
     error: list[BaseException] = []
 
     def target():
         try:
-            asyncio.run(_seed())
+            asyncio.run(_seed(session_factory))
         except BaseException as exc:  # pragma: no cover
             error.append(exc)
 
-    t = threading.Thread(target=target)
+    context = copy_context()
+    t = threading.Thread(target=lambda: context.run(target))
     t.start()
     t.join()
     if error:
         raise error[0]
 
 
-async def _seed() -> None:
+async def _seed(session_factory=SessionLocal) -> None:
     T = date.today()
     Y = T.year
-    db = SessionLocal()
+    db = session_factory()
     try:
         depts = {}
         for code, ro, en, cov in DEPARTMENTS:

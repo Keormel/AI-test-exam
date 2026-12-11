@@ -2,6 +2,7 @@ from collections.abc import Iterator
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from fastapi import Request
 
 from .config import settings
 
@@ -27,9 +28,15 @@ class Base(DeclarativeBase):
     pass
 
 
-def get_db() -> Iterator[Session]:
-    db = SessionLocal()
+def get_db(request: Request) -> Iterator[Session]:
+    from .services.sandboxes import request_database
+    factory, sandbox_id, temporary_engine = request_database(request)
+    db = factory()
+    if sandbox_id:
+        db.info["sandbox_id"] = sandbox_id
     try:
         yield db
     finally:
         db.close()
+        if temporary_engine is not None:
+            temporary_engine.dispose()

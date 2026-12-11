@@ -3,7 +3,7 @@
 import json
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, LargeBinary, UniqueConstraint, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -311,3 +311,38 @@ class Notification(Base):
     link: Mapped[str | None] = mapped_column(String(120))
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class DocumentRevision(Base):
+    __tablename__ = "document_revisions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    content: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(12))
+    actor: Mapped[str] = mapped_column(String(120), default="Relevo")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    file_name: Mapped[str | None] = mapped_column(String(160))
+    media_type: Mapped[str | None] = mapped_column(String(100))
+    file_data: Mapped[bytes | None] = mapped_column(LargeBinary)
+    document: Mapped[Document] = relationship()
+
+
+class KnowledgeVersion(Base):
+    __tablename__ = "knowledge_versions"
+    __table_args__ = (UniqueConstraint("policy_key", "version", name="uq_knowledge_version"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    policy_key: Mapped[str] = mapped_column(String(60), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    audience: Mapped[str] = mapped_column(String(12), default="all")
+    text: Mapped[str] = mapped_column(Text)
+    file_name: Mapped[str | None] = mapped_column(String(160))
+    uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+Index("uq_knowledge_active", KnowledgeVersion.policy_key, unique=True,
+      sqlite_where=KnowledgeVersion.status == "approved", postgresql_where=KnowledgeVersion.status == "approved")

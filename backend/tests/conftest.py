@@ -11,8 +11,10 @@ logging.getLogger("httpx2").setLevel(logging.WARNING)
 # Isolated database and forced demo AI before the app is imported.
 _tmp = Path(tempfile.mkdtemp(prefix="relevo-test-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{(_tmp / 'test.db').as_posix()}"
+os.environ["DATA_DIR"] = str(_tmp)
 os.environ["AI_MODE"] = "demo"
 os.environ["AUTOMATION_WORKER_ENABLED"] = "false"
+os.environ["BACKUP_ENABLED"] = "false"
 os.environ["DEMO_MODE"] = "true"
 os.environ["SECRET_KEY"] = "test-secret"
 

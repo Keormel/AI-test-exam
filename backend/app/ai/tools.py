@@ -367,6 +367,12 @@ class Toolbox:
                               for d in p.documents]}
 
     def search_policies(self, query: str):
+        from ..services.knowledge import retrieve
+        sources = retrieve(self.db, query, self.actor.role, limit=3)
+        if sources:
+            self.sources = list({s["id"]: s for s in getattr(self, "sources", []) + sources}.values())
+            return {"policies": [{"code": s["id"], "title": f"{s['title']} · v{s['version']} · §{s['section']} [{s['id']}]",
+                                   "text": s["text"]} for s in sources]}
         words = [w for w in strip_accents(query).replace("?", " ").split() if len(w) > 2]
         scored = []
         for p in self.db.scalars(select(Policy)):

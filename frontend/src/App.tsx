@@ -18,6 +18,9 @@ import OnboardingNew from './pages/OnboardingNew'
 import ProcessDetail from './pages/ProcessDetail'
 import ProcessList from './pages/ProcessList'
 import Settings from './pages/Settings'
+import Inbox from './pages/Inbox'
+import Knowledge from './pages/Knowledge'
+import Demo from './pages/Demo'
 
 function Protected({ children, roles }: { children: ReactNode; roles?: Role[] }) {
   const { user, ready } = useAuth()
@@ -43,6 +46,9 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={ready && user ? <Navigate to="/" replace /> : <Login />} />
       <Route path="/" element={<Protected><Dashboard /></Protected>} />
+      <Route path="/inbox" element={<Protected><Inbox key={user?.id} /></Protected>} />
+      <Route path="/knowledge" element={<Protected><Knowledge key={user?.id} /></Protected>} />
+      <Route path="/demo" element={<Protected><Demo /></Protected>} />
       <Route path="/employees" element={<Protected roles={staff}><Employees /></Protected>} />
       <Route path="/employees/:id" element={<Protected><EmployeeDetail /></Protected>} />
       <Route path="/leave" element={<Protected><Leave /></Protected>} />

@@ -101,9 +101,12 @@ def update_policy(body: PolicyIn, db: Session = Depends(get_db), current: Curren
 
 
 @router.get("/automation/status")
-def status(current: CurrentUser = Depends(require_roles("admin"))):
-    return {"worker_enabled": settings.worker_enabled, "interval_seconds": settings.worker_interval,
-            "connectors": connector_status()}
+def status(db: Session = Depends(get_db), current: CurrentUser = Depends(require_roles("admin"))):
+    connectors = connector_status()
+    if db.info.get("sandbox_id"):
+        connectors = {key: False for key in connectors}
+        return {"worker_enabled": False, "interval_seconds": settings.worker_interval, "connectors": connectors}
+    return {"worker_enabled": settings.worker_enabled, "interval_seconds": settings.worker_interval, "connectors": connectors}
 
 
 @router.get("/automation/jobs")
@@ -115,7 +118,9 @@ def jobs(db: Session = Depends(get_db), current: CurrentUser = Depends(require_r
 
 
 @router.post("/automation/run")
-async def run(current: CurrentUser = Depends(require_roles("admin"))):
+async def run(db: Session = Depends(get_db), current: CurrentUser = Depends(require_roles("admin"))):
+    if db.info.get("sandbox_id"):
+        raise HTTPException(409, "demo.external_disabled")
     return await run_cycle()
 
 

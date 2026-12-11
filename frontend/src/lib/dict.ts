@@ -1,5 +1,6 @@
 import { ru } from './dict.ru'
 import { AUTOMATION_DICTS } from './automation.dict'
+import { WORKSPACE_DICTS } from './workspace.dict'
 
 // Interface strings. Romanian is the primary language, English the secondary one.
 // Rule for this project: only plain hyphens, never em or en dashes.
@@ -1164,4 +1165,4 @@ const en: Record<DictKey, string> = {
   'audit.group.auth': 'Sign-in',
 }
 
-export const DICTS = { ro: { ...ro, ...AUTOMATION_DICTS.ro }, en: { ...en, ...AUTOMATION_DICTS.en }, ru: { ...ru, ...AUTOMATION_DICTS.ru } }
+export const DICTS = { ro: { ...ro, ...AUTOMATION_DICTS.ro, ...WORKSPACE_DICTS.ro }, en: { ...en, ...AUTOMATION_DICTS.en, ...WORKSPACE_DICTS.en }, ru: { ...ru, ...AUTOMATION_DICTS.ru, ...WORKSPACE_DICTS.ru } }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft, CheckCheck, CheckCircle2, CircleAlert, ClipboardCopy, FileText, Lock, Mail, MessageSquareQuote, PencilLine, ShieldCheck, Sparkles, XCircle,
 } from 'lucide-react'
@@ -12,6 +12,8 @@ import type { DocumentItem, ProcessFull, TaskItem } from '../lib/types'
 import { SegmentedBar } from '../components/charts'
 import { Markdown } from '../components/Markdown'
 import { ActionPreview, type ActionProposal } from '../components/ActionPreview'
+import { ProcessWorkSummary } from '../components/ProcessSummary'
+import { DocumentFiles } from '../components/DocumentFiles'
 import {
   AiModeBadge, Avatar, Badge, Button, Card, CardHeader, cx, ErrorBox, ExecutorBadge, Modal, Progress, Skeleton, StatusBadge, Tabs, Textarea,
 } from '../components/ui'
@@ -20,9 +22,10 @@ type Tab = 'checklist' | 'documents' | 'ai'
 
 export default function ProcessDetail({ kind }: { kind: 'onboarding' | 'offboarding' }) {
   const { id } = useParams()
+  const [params] = useSearchParams()
   const { t, lang } = useI18n()
   const { data: p, error, loading, reload, setData: setLocal } = useLoad(() => get<ProcessFull>(`/processes/${id}`), [id, lang])
-  const [tab, setTab] = useState<Tab>('checklist')
+  const [tab, setTab] = useState<Tab>(params.get('tab') === 'documents' ? 'documents' : 'checklist')
   const needsPolling = !!p && (!['completed', 'cancelled'].includes(p.status) || p.documents.some((d) => d.signature && ['queued', 'running', 'retry', 'awaiting'].includes(d.signature.status)))
   useEffect(() => {
     if (!needsPolling) return
@@ -43,6 +46,7 @@ export default function ProcessDetail({ kind }: { kind: 'onboarding' | 'offboard
       </Link>
       <Header p={p} />
       <StateBanner p={p} onChange={setLocal} />
+      <ProcessWorkSummary process={p} />
       {p.kind === 'offboarding' && p.can_manage && !p.approved_at && !['completed', 'cancelled'].includes(p.status) && <DepartureAuthorization p={p} onChange={reload} />}
       <Tabs
         tabs={[
@@ -54,7 +58,7 @@ export default function ProcessDetail({ kind }: { kind: 'onboarding' | 'offboard
         onChange={setTab}
       />
       {tab === 'checklist' && <Checklist p={p} onChange={setLocal} />}
-      {tab === 'documents' && <Documents p={p} onChange={setLocal} />}
+      {tab === 'documents' && <><Documents p={p} onChange={setLocal} /><DocumentFiles process={p} onChange={reload} /></>}
       {tab === 'ai' && (kind === 'onboarding' ? <OnboardingAi p={p} /> : <OffboardingAi p={p} />)}
     </div>
   )

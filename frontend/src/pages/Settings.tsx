@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n'
 import { useUi } from '../lib/ui-state'
 import { AiModeBadge, Button, Card, CardHeader, cx, ExecutorBadge, PageHeader } from '../components/ui'
 import { AutomationSettings } from '../components/AutomationSettings'
+import { BackupSettings } from '../components/BackupSettings'
 
 const LANG_NAMES = { ro: 'Română', en: 'English', ru: 'Русский' } as const
 
@@ -43,6 +44,7 @@ export default function Settings() {
     <div className="space-y-5">
       <PageHeader title={t('set.title')} subtitle={t('set.subtitle')} />
       <AutomationSettings />
+      <BackupSettings />
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader title={t('set.appearance')} />

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { get, getToken, post, setToken } from './api'
+import { get, getToken, post, setToken, getDemoToken, setDemoToken } from './api'
 import type { Meta, Role, SessionUser } from './types'
 
 interface AuthState {
@@ -8,6 +8,7 @@ interface AuthState {
   ready: boolean
   login: (email: string, password: string) => Promise<SessionUser>
   demoLogin: (role: Role) => Promise<SessionUser>
+  startDemo: () => Promise<void>
   logout: () => void
   refreshMeta: () => Promise<void>
 }
@@ -25,6 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     setToken(null)
+    setDemoToken(null)
     setUser(null)
     setMeta(null)
   }, [])
@@ -48,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(u)
         setMeta(m)
       })
-      .catch(() => setToken(null))
+      .catch(() => { setToken(null); setDemoToken(null) })
       .finally(() => setReady(true))
   }, [])
 
@@ -64,11 +66,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [accept],
   )
   const demoLogin = useCallback(
-    async (role: Role) => accept(await post<{ token: string; user: SessionUser }>('/auth/demo-login', { role })),
+    async (role: Role) => {
+      if (!getDemoToken()) {
+        setToken(null)
+        const demo = await post<{ demo_token: string }>('/demo/sessions')
+        setDemoToken(demo.demo_token)
+      }
+      return accept(await post<{ token: string; user: SessionUser }>('/auth/demo-login', { role }))
+    },
     [accept],
   )
 
-  const value = useMemo(() => ({ user, meta, ready, login, demoLogin, logout, refreshMeta }), [user, meta, ready, login, demoLogin, logout, refreshMeta])
+  const startDemo = useCallback(async () => {
+    setToken(null)
+    setDemoToken(null)
+    const demo = await post<{ demo_token: string }>('/demo/sessions')
+    setDemoToken(demo.demo_token)
+    await accept(await post<{ token: string; user: SessionUser }>('/auth/demo-login', { role: 'manager' }))
+  }, [accept])
+
+  const value = useMemo(() => ({ user, meta, ready, login, demoLogin, startDemo, logout, refreshMeta }), [user, meta, ready, login, demoLogin, startDemo, logout, refreshMeta])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

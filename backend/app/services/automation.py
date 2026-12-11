@@ -24,7 +24,8 @@ _cycle_lock = asyncio.Lock()
 
 
 def enqueue(db, key, operation, payload, *, process_id=None, task_id=None, leave_id=None, run_after=None):
-    if getattr(settings, "seeding", False):
+    from ..config import seeding_context
+    if seeding_context.get() or getattr(settings, "seeding", False):
         return None
     db.flush()
     existing = db.scalar(select(IntegrationJob).where(IntegrationJob.dedupe_key == key))

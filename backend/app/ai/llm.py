@@ -26,7 +26,8 @@ def error_code(exc: Exception) -> str:
         return "ai.connection"
     return str(exc) if str(exc).startswith("ai.") else "ai.unavailable"
 
-async def generate(system: str, contents: list[dict], tools: list[dict] | None = None, max_tokens: int = 4000) -> dict:
+async def generate(system: str, contents: list[dict], tools: list[dict] | None = None, max_tokens: int = 4000,
+                   response_schema: dict | None = None) -> dict:
     key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     if not key:
         raise RuntimeError("ai.auth")
@@ -34,6 +35,8 @@ async def generate(system: str, contents: list[dict], tools: list[dict] | None =
         raise RuntimeError("ai.bad_request")
     body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents,
             "generationConfig": {"maxOutputTokens": max_tokens}}
+    if response_schema:
+        body["generationConfig"].update({"responseMimeType": "application/json", "responseJsonSchema": response_schema})
     if tools:
         body["tools"] = [{"functionDeclarations": [
             {"name": t["name"], "description": t["description"], "parametersJsonSchema": t["input_schema"]} for t in tools]}]

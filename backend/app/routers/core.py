@@ -205,11 +205,17 @@ def policies(db: Session = Depends(get_db), current: CurrentUser = Depends(get_c
 
 
 @router.post("/system/reset-demo")
-async def reset_demo(current: CurrentUser = Depends(require_roles("admin"))):
+async def reset_demo(db: Session = Depends(get_db), current: CurrentUser = Depends(require_roles("admin"))):
     if not settings.demo_mode:
         raise HTTPException(403, "auth.demo_disabled")
     from ..seed import reset_and_seed
     from ..services.automation import _cycle_lock
+    if db.info.get("sandbox_id"):
+        from sqlalchemy.orm import sessionmaker
+        bound = db.get_bind()
+        db.close()
+        reset_and_seed(bound, sessionmaker(bind=bound, expire_on_commit=False))
+        return {"ok": True}
     async with _cycle_lock:
         reset_and_seed()
     return {"ok": True}

@@ -12,10 +12,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
-from .config import settings
+from .config import settings, demo_context
 from .database import Base, SessionLocal, engine
 from .models import User
-from .routers import auth, core, leave, processes, automation
+from .routers import auth, core, leave, processes, automation, demo, workspace, knowledge
 from .services.processes import ProcessError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -26,6 +26,8 @@ async def lifespan(_app: FastAPI):
     startup()
     from .services.automation import worker
     task = asyncio.create_task(worker()) if settings.worker_enabled else None
+    from .services.backups import backup_worker
+    backup_task = asyncio.create_task(backup_worker()) if settings.backup_enabled else None
     try:
         yield
     finally:
@@ -33,6 +35,10 @@ async def lifespan(_app: FastAPI):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        if backup_task:
+            backup_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await backup_task
 
 
 app = FastAPI(title="Relevo HR API", version="1.0.0", lifespan=lifespan)
@@ -41,8 +47,20 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=False,
     allow_methods=["*"],
-    allow_headers=["Authorization", "Content-Type", "X-Relevo-Lang"],
+    allow_headers=["Authorization", "Content-Type", "X-Relevo-Lang", "X-Relevo-Demo"],
 )
+
+
+@app.middleware("http")
+async def demo_runtime(request: Request, call_next):
+    from .security import decode_token
+    auth = request.headers.get("Authorization", "")
+    payload = decode_token(auth[7:]) if auth.lower().startswith("bearer ") else None
+    flag = demo_context.set(bool(request.headers.get("X-Relevo-Demo") or (payload or {}).get("sandbox")))
+    try:
+        return await call_next(request)
+    finally:
+        demo_context.reset(flag)
 
 
 @app.exception_handler(ProcessError)
@@ -86,7 +104,18 @@ def health():
     return {"status": "ok"}
 
 
-for r in (auth.router, core.router, leave.router, processes.router, automation.router):
+@app.get("/api/ready")
+def ready():
+    from sqlalchemy import text
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1 FROM users LIMIT 1"))
+        return {"status": "ready"}
+    except Exception:
+        return JSONResponse(status_code=503, content={"status": "unavailable"})
+
+
+for r in (auth.router, core.router, leave.router, processes.router, automation.router, demo.router, workspace.router, knowledge.router):
     app.include_router(r)
 
 

@@ -41,7 +41,7 @@ function Logo({ compact = false }: { compact?: boolean }) {
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useI18n()
-  const { user } = useAuth()
+  const { user, meta } = useAuth()
   if (!user) return null
   const role = user.role
   const items: { section: string; links: { to: string; label: string; icon: ReactNode; show: boolean }[] }[] = [
@@ -49,15 +49,18 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       section: t('nav.section.work'),
       links: [
         { to: '/', label: t('nav.dashboard'), icon: <LayoutDashboard className="size-4" />, show: true },
+        { to: '/inbox', label: t('nav.inbox'), icon: <ClipboardList className="size-4" />, show: true },
         { to: '/employees', label: t('nav.employees'), icon: <Users className="size-4" />, show: role !== 'employee' },
         { to: `/employees/${user.employee?.id ?? ''}`, label: t('nav.profile'), icon: <UserRound className="size-4" />, show: role === 'employee' && !!user.employee },
         { to: '/leave', label: t('nav.leave'), icon: <CalendarRange className="size-4" />, show: true },
         { to: '/assistant', label: t('nav.assistant'), icon: <Bot className="size-4" />, show: true },
+        { to: '/knowledge', label: t('nav.knowledge'), icon: <ClipboardList className="size-4" />, show: true },
       ],
     },
     {
       section: t('nav.section.processes'),
       links: [
+        { to: '/demo', label: t('nav.demo'), icon: <LayoutDashboard className="size-4" />, show: !!meta?.demo_mode },
         { to: '/onboarding', label: t('nav.onboarding'), icon: <UserPlus className="size-4" />, show: role !== 'employee' },
         { to: '/offboarding', label: t('nav.offboarding'), icon: <UserMinus className="size-4" />, show: role !== 'employee' },
       ],

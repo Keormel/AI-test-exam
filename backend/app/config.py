@@ -2,12 +2,15 @@
 
 import os
 import secrets
+from contextvars import ContextVar
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+demo_context = ContextVar("relevo_demo", default=False)
+seeding_context = ContextVar("relevo_seeding", default=False)
 
 
 def _env(name: str, default: str) -> str:
@@ -24,8 +27,12 @@ def _bool(name: str, default: bool) -> bool:
 
 class Settings:
     def __init__(self) -> None:
-        data_dir = BASE_DIR / "data"
-        data_dir.mkdir(exist_ok=True)
+        data_dir = Path(_env("DATA_DIR", str(BASE_DIR / "data")))
+        data_dir.mkdir(parents=True, exist_ok=True)
+        self.data_dir = data_dir
+        self.demo_session_hours = 24
+        self.demo_session_limit = int(_env("DEMO_SESSION_LIMIT", "40"))
+        self.backup_enabled = _bool("BACKUP_ENABLED", True)
         self.database_url: str = _env("DATABASE_URL", f"sqlite:///{(data_dir / 'relevo.db').as_posix()}")
 
         secret = _env("SECRET_KEY", "")
@@ -71,6 +78,8 @@ class Settings:
 
     @property
     def ai_live(self) -> bool:
+        if demo_context.get() or seeding_context.get():
+            return False
         if self.ai_mode_setting == "demo":
             return False
         if self.ai_mode_setting == "live":

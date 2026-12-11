@@ -46,8 +46,14 @@ def _unb64(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
 
 
-def create_token(user: User) -> str:
+def create_token(user: User, sandbox_id: str | None = None) -> str:
     payload = {"uid": user.id, "role": user.role, "exp": int(time.time()) + settings.token_ttl_hours * 3600}
+    if sandbox_id:
+        payload["sandbox"] = sandbox_id
+    return sign_payload(payload)
+
+
+def sign_payload(payload: dict) -> str:
     body = _b64(json.dumps(payload, separators=(",", ":")).encode())
     sig = _b64(hmac.new(settings.secret_key.encode(), body.encode(), hashlib.sha256).digest())
     return f"{body}.{sig}"
@@ -101,10 +107,13 @@ def get_current_user(authorization: str | None = Header(default=None), db: Sessi
     payload = decode_token(authorization.split(" ", 1)[1].strip())
     if not payload:
         raise HTTPException(status_code=401, detail="auth.invalid_token")
+    if "uid" not in payload or payload.get("sandbox") != db.info.get("sandbox_id"):
+        raise HTTPException(status_code=401, detail="auth.invalid_token")
     user = db.get(User, payload["uid"])
     if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="auth.inactive")
     employee = db.get(Employee, user.employee_id) if user.employee_id else None
+    db.info["actor_name"] = employee.full_name if employee else user.email
     return CurrentUser(user=user, employee=employee)
 
 

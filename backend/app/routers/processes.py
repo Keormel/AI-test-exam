@@ -133,6 +133,8 @@ def update_document(lang: ViewLang, document_id: int, body: DocumentUpdateIn, db
     if not d:
         raise HTTPException(404, "document.not_found")
     p = _load(db, d.process_id, current)
+    if current.role != "admin" and not manages(db, current, p.employee):
+        raise HTTPException(403, "auth.forbidden")
     if p.status in ("completed", "cancelled"):
         raise HTTPException(409, "process.closed")
     if body.status:
@@ -168,6 +170,7 @@ async def assistant_chat(body: ChatIn, lang: Lang = "ro", db: Session = Depends(
     history = [m.model_dump() for m in body.messages]
     result = await chat(toolbox, history)
     result["proposals"] = list({p["id"]: p for p in toolbox.proposals}.values())
+    result["sources"] = getattr(toolbox, "sources", [])
     log_action(db, current, "ai.assistant_query", None, None, mode=result["mode"], tools=result.get("tools_used", []),
                question=body.messages[-1].content[:160])
     db.commit()

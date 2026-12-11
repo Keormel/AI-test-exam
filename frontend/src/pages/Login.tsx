@@ -18,7 +18,7 @@ interface DemoAccount {
 
 export default function Login() {
   const { t, errorText } = useI18n()
-  const { login, demoLogin } = useAuth()
+  const { login, demoLogin, startDemo } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -103,6 +103,10 @@ export default function Login() {
             <div className="mt-8">
               <div className="text-sm font-semibold">{t('login.demo_title')}</div>
               <p className="mt-0.5 text-xs text-stone-500">{t('login.demo_hint')}</p>
+              <Button className="mt-4 w-full" loading={busy === 'tour'} disabled={busy !== null} onClick={async () => {
+                setBusy('tour'); setError(null)
+                try { await startDemo(); navigate('/demo') } catch (err) { setError(errorText(err)) } finally { setBusy(null) }
+              }}>{t('demo.start')}</Button>
               <div className="mt-3 grid gap-2">
                 {accounts.map((a) => {
                   const Icon = roleIcon[a.role]

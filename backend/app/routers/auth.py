@@ -23,7 +23,7 @@ DEMO_PASSWORD = "demo1234"
 def session_payload(db: Session, user: User) -> dict:
     emp = db.get(Employee, user.employee_id) if user.employee_id else None
     return {
-        "token": create_token(user),
+        "token": create_token(user, db.info.get("sandbox_id")),
         "user": {"id": user.id, "email": user.email, "role": user.role, "employee": employee_brief(emp) if emp else None},
     }
 

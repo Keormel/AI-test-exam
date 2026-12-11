@@ -219,12 +219,14 @@ def _backdate_system_steps(p: Process) -> None:
 def reset_and_seed() -> None:
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    settings.seeding = True
     previous = settings.ai_mode_setting
     settings.ai_mode_setting = "demo"  # never call the API while seeding
     try:
         asyncio.run(_seed()) if not _loop_running() else _run_in_thread()
     finally:
         settings.ai_mode_setting = previous
+        settings.seeding = False
 
 
 def _loop_running() -> bool:

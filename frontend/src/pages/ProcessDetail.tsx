@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft, CheckCheck, CheckCircle2, CircleAlert, ClipboardCopy, FileText, Lock, Mail, MessageSquareQuote, PencilLine, ShieldCheck, Sparkles, XCircle,
@@ -11,6 +11,7 @@ import { useLoad } from '../lib/useLoad'
 import type { DocumentItem, ProcessFull, TaskItem } from '../lib/types'
 import { SegmentedBar } from '../components/charts'
 import { Markdown } from '../components/Markdown'
+import { ActionPreview, type ActionProposal } from '../components/ActionPreview'
 import {
   AiModeBadge, Avatar, Badge, Button, Card, CardHeader, cx, ErrorBox, ExecutorBadge, Modal, Progress, Skeleton, StatusBadge, Tabs, Textarea,
 } from '../components/ui'
@@ -22,6 +23,12 @@ export default function ProcessDetail({ kind }: { kind: 'onboarding' | 'offboard
   const { t, lang } = useI18n()
   const { data: p, error, loading, reload, setData: setLocal } = useLoad(() => get<ProcessFull>(`/processes/${id}`), [id, lang])
   const [tab, setTab] = useState<Tab>('checklist')
+  const needsPolling = !!p && (!['completed', 'cancelled'].includes(p.status) || p.documents.some((d) => d.signature && ['queued', 'running', 'retry', 'awaiting'].includes(d.signature.status)))
+  useEffect(() => {
+    if (!needsPolling) return
+    const timer = window.setInterval(reload, 15000)
+    return () => window.clearInterval(timer)
+  }, [needsPolling, reload])
 
   if (error) return <ErrorBox error={error} onRetry={reload} />
   if (loading && !p) return <div className="space-y-4"><Skeleton className="h-40" /><Skeleton className="h-96" /></div>
@@ -36,6 +43,7 @@ export default function ProcessDetail({ kind }: { kind: 'onboarding' | 'offboard
       </Link>
       <Header p={p} />
       <StateBanner p={p} onChange={setLocal} />
+      {p.kind === 'offboarding' && p.can_manage && !p.approved_at && !['completed', 'cancelled'].includes(p.status) && <DepartureAuthorization p={p} onChange={reload} />}
       <Tabs
         tabs={[
           { id: 'checklist', label: t('proc.checklist'), count: p.progress.total - p.progress.done },
@@ -50,6 +58,20 @@ export default function ProcessDetail({ kind }: { kind: 'onboarding' | 'offboard
       {tab === 'ai' && (kind === 'onboarding' ? <OnboardingAi p={p} /> : <OffboardingAi p={p} />)}
     </div>
   )
+}
+
+function DepartureAuthorization({ p, onChange }: { p: ProcessFull; onChange: () => void }) {
+  const { t, lang, errorText } = useI18n()
+  const [proposal, setProposal] = useState<ActionProposal | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const prepare = async () => {
+    setBusy(true)
+    try { setProposal(await post<ActionProposal>('/assistant/actions', { kind: 'authorize_departure', payload: { process_id: p.id } }, { lang })) }
+    catch (err) { setError(errorText(err)) }
+    finally { setBusy(false) }
+  }
+  return <div className="space-y-3"><Button variant="secondary" loading={busy} onClick={prepare}>{t('auto.authorize_departure')}</Button>{error && <p className="text-sm text-red-600">{error}</p>}{proposal && <ActionPreview proposal={proposal} onResolved={onChange} />}</div>
 }
 
 /* ---------------------------------------------------------------- header */
@@ -298,6 +320,12 @@ function GeneratedBy({ d }: { d: DocumentItem }) {
   return null
 }
 
+function SignatureBadge({ d }: { d: DocumentItem }) {
+  const { t } = useI18n()
+  if (!d.signature) return null
+  return <Badge tone={d.signature.status === 'succeeded' ? 'green' : 'amber'}>{t('auto.signature_status')}: {t(`auto.signature.${d.signature.status}`) === `auto.signature.${d.signature.status}` ? t(`auto.job.${d.signature.status}`) : t(`auto.signature.${d.signature.status}`)}</Badge>
+}
+
 function Documents({ p, onChange }: { p: ProcessFull; onChange: (p: ProcessFull) => void }) {
   const { t, lang, pick, errorText } = useI18n()
   const { toast, bump } = useUi()
@@ -305,10 +333,16 @@ function Documents({ p, onChange }: { p: ProcessFull; onChange: (p: ProcessFull)
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState<number | null>(null)
+  const [signature, setSignature] = useState<ActionProposal | null>(null)
+  const [signer, setSigner] = useState(p.personal_email ?? '')
+  const [signerName, setSignerName] = useState(p.employee.name)
   const closed = ['completed', 'cancelled'].includes(p.status)
   const canEdit = p.can_edit_documents && !closed
   const required = p.documents.filter((d) => d.kind === 'required')
   const drafts = p.documents.filter((d) => d.kind === 'draft')
+  useEffect(() => {
+    if (open) setOpen(p.documents.find((d) => d.id === open.id) ?? null)
+  }, [p.documents, open?.id])
 
   const update = async (d: DocumentItem, body: { status?: string; content?: string }) => {
     setBusy(d.id)
@@ -325,6 +359,14 @@ function Documents({ p, onChange }: { p: ProcessFull; onChange: (p: ProcessFull)
     } finally {
       setBusy(null)
     }
+  }
+
+  const requestSignature = async (d: DocumentItem) => {
+    setBusy(d.id)
+    try {
+      setSignature(await post<ActionProposal>('/assistant/actions', { kind: 'request_signature', payload: { document_id: d.id, signer_email: signer, signer_name: signerName } }, { lang }))
+    } catch (err) { toast(errorText(err), 'error') }
+    finally { setBusy(null) }
   }
 
   return (
@@ -359,6 +401,7 @@ function Documents({ p, onChange }: { p: ProcessFull; onChange: (p: ProcessFull)
                 <div className="text-sm font-medium">{pick(d, 'title')}</div>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <GeneratedBy d={d} />
+                  <SignatureBadge d={d} />
                   <Badge tone={d.status === 'approved' ? 'green' : 'gray'}>{t(d.status === 'approved' ? 'proc.doc.approved' : 'proc.doc.draft')}</Badge>
                 </div>
               </div>
@@ -373,6 +416,7 @@ function Documents({ p, onChange }: { p: ProcessFull; onChange: (p: ProcessFull)
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
               <GeneratedBy d={open} />
+              <SignatureBadge d={open} />
               <Badge tone={open.status === 'approved' ? 'green' : 'gray'}>{t(open.status === 'approved' ? 'proc.doc.approved' : 'proc.doc.draft')}</Badge>
               <span className="text-xs text-stone-500">{fmtDateTime(open.updated_at, lang)}</span>
             </div>
@@ -382,6 +426,13 @@ function Documents({ p, onChange }: { p: ProcessFull; onChange: (p: ProcessFull)
               <div className="max-h-[55vh] overflow-y-auto rounded-xl bg-stone-50 p-4 dark:bg-stone-800/40"><Markdown text={open.content ?? ''} /></div>
             )}
             <p className="text-xs text-stone-500">{t('proc.doc.review_hint')}</p>
+            {open.signature?.external_id && <p className="break-all text-xs text-stone-500">{t('auto.receipt')}: {open.signature.external_id}</p>}
+            {canEdit && open.status === 'approved' && <div className="space-y-3 rounded-xl border border-stone-200 p-3 dark:border-stone-800">
+              <label className="block text-sm">{t('auto.field.signer_name')}<input value={signerName} onChange={(e) => setSignerName(e.target.value)} maxLength={100} className="mt-1 block w-full rounded border p-2 dark:bg-stone-900" /></label>
+              <label className="block text-sm">{t('auto.field.signer_email')}<input type="email" value={signer} onChange={(e) => setSigner(e.target.value)} className="mt-1 block w-full rounded border p-2 dark:bg-stone-900" /></label>
+              <Button variant="secondary" loading={busy === open.id} disabled={!signer || !signerName.trim() || !!busy} onClick={() => requestSignature(open)}>{t('auto.signature')}</Button>
+              {signature && <ActionPreview key={signature.id} proposal={signature} />}
+            </div>}
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="ghost" icon={<ClipboardCopy className="size-4" />} onClick={() => navigator.clipboard.writeText(open.content ?? '').then(() => toast(t('common.copied')))}>{t('common.copy')}</Button>
               {canEdit && !editing && <Button variant="secondary" icon={<PencilLine className="size-4" />} onClick={() => setEditing(true)}>{t('common.edit')}</Button>}

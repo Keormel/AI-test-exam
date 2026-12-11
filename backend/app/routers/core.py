@@ -205,12 +205,13 @@ def policies(db: Session = Depends(get_db), current: CurrentUser = Depends(get_c
 
 
 @router.post("/system/reset-demo")
-def reset_demo(current: CurrentUser = Depends(require_roles("admin"))):
+async def reset_demo(current: CurrentUser = Depends(require_roles("admin"))):
     if not settings.demo_mode:
         raise HTTPException(403, "auth.demo_disabled")
     from ..seed import reset_and_seed
-
-    reset_and_seed()
+    from ..services.automation import _cycle_lock
+    async with _cycle_lock:
+        reset_and_seed()
     return {"ok": True}
 
 

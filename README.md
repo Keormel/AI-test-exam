@@ -1,6 +1,6 @@
 # Relevo
 
-Relevo is an HR operations app for small companies. It runs onboarding, leave management and offboarding as tracked processes, does the routine work itself, and leaves every decision about people to a person. The interface is in Romanian, with English as a second language.
+Relevo is an HR operations app for small companies. It runs onboarding, leave management and offboarding as tracked processes, does the routine work itself, and supports explicit human approvals and opt-in rules for standard annual leave. The interface supports Romanian, English and Russian.
 
 The demo company is Nordvia Tech SRL, a fictional 20-person software firm in Cluj-Napoca.
 
@@ -61,7 +61,7 @@ Relevo takes over the parts of that job that follow rules, prepares drafts for t
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router, Lucide icons |
 | Backend | Python, FastAPI, SQLAlchemy 2, Pydantic 2 |
 | Database | SQLite |
-| AI | Claude via the official Anthropic Python SDK (Messages API with tool use) |
+| AI | Gemini API over HTTPS, with function calling and server-side permission checks |
 | Tests | pytest with FastAPI's test client |
 
 ## Architecture
@@ -82,7 +82,7 @@ SQLite (backend/data/relevo.db)
 
 - Rules live in `services/` and run without AI: every number the user sees (days, balances, coverage, progress) is computed in code.
 - `ai/llm.py` is the only place that calls the model. If no credentials are configured, if the call fails or the model declines, it returns a template text built from the same data and labels it as simulated.
-- The assistant runs a tool-use loop on the Messages API. Tools are plain Python functions in `ai/tools.py` that query the database with the caller's permissions.
+- The assistant runs a tool-use loop on the Gemini generateContent API, preserving model function-call signatures. Tools are plain Python functions in `ai/tools.py` that query the database with the caller's permissions.
 - In development, Vite serves the frontend and proxies `/api` to the backend. After `npm run build`, the backend also serves the built frontend, so a single process is enough.
 
 ### Data model
@@ -174,10 +174,9 @@ All are optional. Copy `backend/.env.example` to `backend/.env` to set them; emp
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `AI_MODE` | `auto` | `auto`: live model if `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set, otherwise simulated. `live`: always call the API, with credentials resolved by the SDK. `demo`: never call the API. |
-| `ANTHROPIC_API_KEY` | | Claude API key. |
-| `AI_MODEL` | `claude-opus-5-5` | Model id. |
-| `AI_EFFORT` | `low` | Effort level sent to the model (`low`, `medium`, `high`). |
+| `AI_MODE` | `auto` | `auto`: Gemini when a key is configured; `live`: attempt Gemini with a labelled fallback; `demo`: never call a model. |
+| `GEMINI_API_KEY` | | Server-side Gemini API key. `GOOGLE_API_KEY` is also accepted. |
+| `AI_MODEL` | `gemini-flash-latest` | Gemini model ID. Pin a specific available model for reproducible deployments. |
 | `AI_TIMEOUT_SECONDS` | `60` | Timeout for one model call. |
 | `SECRET_KEY` | random per start | Signs session tokens. Set it so sessions survive a restart. |
 | `TOKEN_TTL_HOURS` | `12` | Session lifetime. |
@@ -186,25 +185,19 @@ All are optional. Copy `backend/.env.example` to `backend/.env` to set them; emp
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed origins for the dev server. |
 | `FRONTEND_DIST` | `../frontend/dist` | Built frontend served by the backend. |
 
-### Enabling live AI
+### Enabling Gemini
 
-The simplest way on your own machine is to sign in with the Anthropic CLI (a Claude Console account) and run in live mode:
+Copy `backend/.env.example` to `backend/.env` and set:
 
-```bash
-ant auth login
-# then in backend/.env
-AI_MODE=live
+```dotenv
+GEMINI_API_KEY=your-key
+AI_MODE=auto
+AI_MODEL=gemini-flash-latest
 ```
 
-Alternatively, put an API key in `backend/.env`:
+Restart the backend. The key is used only by the backend, in an HTTP header. No Anthropic SDK, CLI session or key is used. Every text generator and the assistant use Gemini. If a call fails, output is marked as simulated and includes an error code; configured mode alone does not prove a live request succeeded.
 
-```
-ANTHROPIC_API_KEY=your-key
-```
-
-Restart the backend. The sidebar badge changes from "AI simulat (demo)" to "AI live".
-
-If you work in Claude Code and it warns that its own `/login` is expiring or has ended, run `/login` there before going on. Otherwise Claude Code can switch to the CLI sign-in above without asking, which sends the conversation so far to the Console organization and bills it there.
+The transport uses the supported [Gemini generateContent REST API](https://ai.google.dev/api/generate-content), including function declarations and function responses. No additional AI SDK is required.
 
 ## Demo accounts
 
@@ -251,7 +244,7 @@ AI is used for language, not for decisions or numbers.
 - **Safeguards**: the recommendation for a leave request comes from rules, not from the model. Every AI text is labelled as live or simulated. Generated documents are drafts that a person approves. AI output is cleaned of long dashes, per the project's style rule.
 - **Simulated mode**: without credentials, the same functions produce template texts from the same data, so every screen works and is clearly labelled.
 
-The assistant runs its own tool loop on the Messages API because the tools read the local database with per-user permission checks and every call is logged locally.
+The assistant runs its own tool loop on the Gemini API because the tools read the local database with per-user permission checks and every call is logged locally.
 
 ## What is automatic and what needs a person
 
@@ -262,8 +255,8 @@ The assistant runs its own tool loop on the Messages API because the tools read 
 | Profiles, accounts, checklists, task owners and due dates | Explanation of a leave recommendation | Confirming the end of an offboarding |
 | Required documents list and template drafts | Handover plan and exit interview questions | Signing documents, REVISAL filing |
 | Leave adjustment and unused leave on departure | Dashboard summary | Handing over and collecting equipment |
-| Notifications, audit log, archiving after confirmation | Assistant answers | Creating and revoking accounts in external systems |
-| Calendar and balance updates after a decision | | Exit interview |
+| Notifications, audit log, archiving after confirmation | Assistant answers and action preparation | Unsupported external systems and equipment handling |
+| Calendar and balance updates, configured SMTP/Graph connections, enabled leave rules | | Exit interview |
 
 In the app, every task carries one of these three labels.
 
@@ -294,19 +287,84 @@ Manual check of the three flows (about five minutes):
 
 ## Limitations
 
-- Emails are not sent. The welcome letter can be copied or opened in the local mail client; sending needs an SMTP server that the demo does not configure. Notifications exist only inside the app.
-- No integration with external systems (Google Workspace, REVISAL, payroll, e-signature). Tasks for these are tracked, not executed.
-- Documents are text drafts. There is no PDF export or signature flow.
+- SMTP sends notifications and approved welcome emails when configured and external actions are enabled. The demo defaults to external actions disabled. Notifications exist only inside the app.
+- Microsoft Graph supports calendar writes and Entra SSO groups. Direct Google Workspace, Slack and GitHub APIs, mailbox licensing, payroll and REVISAL filing are not implemented. Unmapped access tasks remain manual. E-signature supports native DocuSign or the optional adapter described below.
+- Documents remain text drafts until reviewed. Signature requests and completion polling use DocuSign or a configured adapter; native PDF rendering and embedded signing are not included.
 - Authentication is built for a demo: signed tokens in browser storage, no password reset, no single sign-on, no rate limiting.
 - SQLite in a single file. Suitable for one office, not for concurrent heavy use.
 - Leave rules cover the common Romanian cases (annual, sick, unpaid, family events, parental). Collective agreements and part-time pro-rating are not modelled.
 - Live AI output depends on the configured model and account; the automated tests exercise the simulated mode and the fallback, not live calls.
 
+## Action previews and background automation
+
+The assistant can prepare leave requests, onboarding, offboarding, leave decisions, hiring confirmation, departure completion, document approval, departure access authorisation, and signature requests. Gemini extracts fields from the user's message or pasted offer text, resolves IDs using permitted database tools, and asks for missing fields. It cannot execute a prepared action. The UI displays a server-generated preview with a separate **Confirm and execute** button.
+
+Previews belong to one user, expire after 30 minutes, and are revalidated at execution. A stale document or changed leave analysis requires a new preview. Confirmation and the business change commit together. Repeating the same confirmation returns the saved result without repeating the action. Pending proposals can be cancelled and survive a page refresh.
+
+In simulated mode, a natural-language leave request works in Romanian, English or Russian with explicit dates. All action types also accept an explicit command with a JSON object, for example:
+
+```text
+/leave_request {"leave_type":"annual","start_date":"2027-01-18","end_date":"2027-01-20"}
+/onboarding {"first_name":"Ioana","last_name":"Petrescu","personal_email":"ioana@example.com","position":"UX Designer","department_id":2,"manager_id":2,"start_date":"2027-01-18"}
+/leave_decision {"request_id":1,"decision":"approve"}
+```
+
+Use future dates and actual IDs from your database. Commands prepare previews; they do not bypass confirmation or role checks. Simulated mode does not provide arbitrary offer extraction or general natural-language action understanding.
+
+Managers can enable an automatic annual-leave rule in **Settings** for their direct reports. It is off by default, applies to pending requests, and has configurable maximum duration and notice. The worker recalculates balance, coverage, overlaps and warnings before each decision. Sick, unpaid and other leave types, cross-year periods, warnings and insufficient balances stay with a manager. Decisions record the authorising policy and notify both the employee and manager. The rule engine makes this decision, not Gemini.
+
+The leave form and assistant can find three alternative periods within 60 days using the same deterministic checks. Handover plans now include actual open HR tasks and outstanding document titles/statuses from the app; unrelated project-management systems are not queried.
+
+### Worker and operations journal
+
+`AUTOMATION_WORKER_ENABLED=true` starts an async worker with the API. `AUTOMATION_INTERVAL_SECONDS=30` sets its interval. **Settings**, for administrators, shows connector configuration and the latest 100 jobs, supports manual execution and retries, and shows operations that need attention. Run one API worker process with SQLite. The queue is durable, but multi-process scheduling and distributed execution are not supported.
+
+The worker issues one overdue-task reminder per task per day, to the owner and responsible managers. Notifications are also queued for email. External calls use deduplication keys, claims with five-minute leases and up to five retry attempts with backoff. Returned external IDs are saved before result verification. Jobs for cancelled or obsolete work are skipped or reconciled. No external job is reported successful merely because it was queued.
+
+Set the **server operating-system time zone to Europe/Bucharest** for this Romanian deployment. Departure access revocation, including disabling the local Relevo account, runs at 18:00 on the last day in the server time zone. Graph events explicitly use the Bucharest time zone. A manager registering a departure authorises the schedule. If an administrator registers it, a manager must separately click **Schedule access revocation** on the process page and confirm the preview. Human completion of offboarding remains separate.
+
+SMTP cannot guarantee exactly-once delivery. If delivery is uncertain or the worker dies while sending, the job requires an administrator to check the recipient/server logs. The administrator can confirm delivery or explicitly resend with a duplicate-risk acknowledgement. Acceptance by SMTP does not prove that the recipient read the message.
+
+### Configure external connections
+
+All credentials stay in `backend/.env` or server environment variables; they are never returned by the settings API. See [backend/.env.example](backend/.env.example) for every setting. External writes default to off. Configure intended company accounts, then set `EXTERNAL_ACTIONS_ENABLED=true`, restart, and retry blocked jobs from Settings. Changing this flag does not automatically retry blocked jobs.
+
+| Connection | Settings | Implemented behaviour |
+|---|---|---|
+| SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Sends notifications and welcome letters. A welcome letter is queued only after both hire confirmation and document approval. Editing a document resets it to draft. One welcome delivery per hire. |
+| Microsoft calendar | `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `GRAPH_CALENDAR_MAILBOX` | Creates/updates/removes private absence events without exposing the leave type; schedules a 09:00-09:30 welcome meeting with invitations. Reads back events to verify dates. |
+| Entra SSO | Graph credentials, `GRAPH_USER_DOMAIN`, `GRAPH_ACCESS_GROUPS_JSON` | Creates a missing Entra identity, grants/removes membership in explicitly mapped SSO groups, verifies membership, disables the identity and revokes sign-in sessions at departure. No automatic re-enabling of disabled identities. |
+| E-signature | `ESIGN_PROVIDER`, `DOCUSIGN_ACCOUNT_ID`, `DOCUSIGN_ACCESS_TOKEN`, `DOCUSIGN_BASE_URL`, or optional adapter settings | Sends approved text and signer details after explicit confirmation, persists the request ID, polls for completion, and correlates the source-content hash. |
+
+Graph uses client credentials. The tenant administrator must grant application permissions appropriate to the enabled operations: calendar access, user creation/read/disable, group membership and session revocation. Scope calendar access to the intended mailbox. See the primary documentation for [calendar events](https://learn.microsoft.com/en-us/graph/api/user-post-events?view=graph-rest-1.0), [users](https://learn.microsoft.com/en-us/graph/api/user-get?view=graph-rest-1.0) and [group membership](https://learn.microsoft.com/en-us/graph/api/group-post-members?view=graph-rest-1.0).
+
+Example group mapping: `GRAPH_ACCESS_GROUPS_JSON={"Slack":"actual-entra-group-id","GitHub":"another-group-id"}`. Configure it only for services whose access is really governed by these Entra groups. Group membership verification confirms the Entra grant, not downstream SaaS provisioning or mailbox licensing. Unsupported systems remain manual tasks. New identities use a random temporary password that is never logged or returned; IT must arrange the organisation's normal first-sign-in/password-reset process.
+
+### Native DocuSign signing
+
+The default `ESIGN_PROVIDER=docusign` uses DocuSign's REST API directly. Configure `DOCUSIGN_ACCOUNT_ID`, `DOCUSIGN_ACCESS_TOKEN` (a current OAuth access token with signing permission) and `DOCUSIGN_BASE_URL` (defaults to the developer account at `https://demo.docusign.net/restapi`; use your account's base URI in production). Token renewal is managed by the deployment; expired tokens stop jobs for an administrator to renew and retry.
+
+HR selects an approved document, checks the signer name and email, and confirms a preview. Relevo submits escaped HTML of the text with a signature field, stores the envelope ID, and polls until DocuSign reports `completed`. It checks the envelope's stored source-content hash before marking signing complete. Requests use a deterministic transaction ID and reconcile that ID before creating an envelope again. DocuSign transaction IDs last seven days; an unresolved creation older than six days stops for manual reconciliation. This is a single-signer flow. It does not certify statutory filing or automatically finish a combined HR task.
+
+The signed artifact is held by DocuSign and delivered by its signing flow; this app stores the envelope reference and receipt, not a local signed PDF. Provider APIs are documented in [request a signature](https://developers.docusign.com/docs/esign-rest-api/how-to/request-signature-email-remote/) and [envelope status](https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/get/).
+
+### Alternative e-signature adapter contract
+
+For a different signing service, set `ESIGN_PROVIDER=adapter` and provide the organisation's adapter. The configured HTTPS endpoint must support:
+
+1. `POST /requests` with a bearer token and an `Idempotency-Key` header. JSON contains `document_id`, `signer_email`, `title`, and `content`. Repeated keys must return the same request. Return `{"id":"provider-request-id"}` only after saving it durably.
+2. `GET /requests/{id}` with the same bearer token. Return `{"status":"pending"}` while awaiting signature, or `{"status":"signed","document_sha256":"..."}` only after the provider confirms signing. The hash is SHA-256 of the exact UTF-8 `content` submitted. The adapter must correlate the signed artifact with this content. `declined`, `expired`, and `cancelled` stop execution for review.
+
+Polling a pending signature does not consume the retry budget. A signed response does not automatically complete a combined legal/REVISAL task; HR still verifies all parts of that task. Signature receipts are visible in the operations journal. Payroll, statutory filing, physical equipment return and the exit interview remain human tasks.
+
+### Validation of automation
+
+Run `backend/.venv/Scripts/python -m pytest backend/tests -q` on Windows (or `python -m pytest` from `backend` in the activated environment), and `npm --prefix frontend run build`. Tests use an isolated database, disabled background scheduling and mocked HTTP transports; no real emails, signatures, model billing or account changes occur. Live Gemini and company integrations require their real credentials and a reachable network for end-to-end verification.
+
 ## Future development
 
-- Email delivery through SMTP and calendar invitations for first-day meetings.
-- Connectors for Google Workspace and Slack, so access tasks can run automatically.
-- PDF export and e-signature for contracts and termination documents.
+- Direct Google Workspace and Slack connectors beyond the supported Entra SSO mappings.
+- Native PDF export, embedded signing and additional e-signature providers.
 - Half-day leave, part-time contracts and leave accrual policies per contract.
 - PostgreSQL and a migration tool for multi-company use.
 - Single sign-on and two-factor authentication.

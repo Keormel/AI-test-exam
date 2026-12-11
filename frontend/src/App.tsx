@@ -52,7 +52,7 @@ function AppRoutes() {
       <Route path="/offboarding" element={<Protected roles={staff}><ProcessList kind="offboarding" /></Protected>} />
       <Route path="/offboarding/new" element={<Protected roles={staff}><OffboardingNew /></Protected>} />
       <Route path="/offboarding/:id" element={<Protected><ProcessDetail kind="offboarding" /></Protected>} />
-      <Route path="/assistant" element={<Protected><Assistant /></Protected>} />
+      <Route path="/assistant" element={<Protected><Assistant key={user?.id ?? 0} /></Protected>} />
       <Route path="/audit" element={<Protected roles={['admin']}><Audit /></Protected>} />
       <Route path="/settings" element={<Protected><Settings /></Protected>} />
       <Route path="*" element={<Protected><NotFound /></Protected>} />

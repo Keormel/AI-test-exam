@@ -603,7 +603,7 @@ REASON_LABEL = {
 }
 
 
-def _demo_handover_plan(f: dict, lang: str) -> str:
+def _base_handover_plan(f: dict, lang: str) -> str:
     to = f.get("handover_to") or TBD[lang]
     resp = f["responsibilities"] or [{"ro": "activitățile curente", "en": "current work", "ru": "текущие задачи"}[lang]]
     if lang == "ru":
@@ -637,11 +637,25 @@ def _demo_handover_plan(f: dict, lang: str) -> str:
     return "\n".join(lines)
 
 
+def _demo_handover_plan(f: dict, lang: str) -> str:
+    text = _base_handover_plan(f, lang)
+    open_work = f.get("open_work", [])
+    documents = f.get("documents_to_review", [])
+    if open_work or documents:
+        heading = {"ro": "Obligații deschise din aplicație", "en": "Open obligations from the app", "ru": "Незакрытые обязательства из приложения"}[lang]
+        text += "\n\n### " + heading + "\n"
+        text += "\n".join(f"- #{t['task_id']}: {t['title']} ({t['due_date']})" for t in open_work)
+        text += "\n" + "\n".join(f"- {d['title']}: {d['status']}" for d in documents)
+    return text
+
+
 async def handover_plan(f: dict, lang: str) -> AIResult:
     prompt = (
         "Write a handover plan in Markdown for an employee who is leaving. A '## ' title, one line with last day / who takes "
         "over / working days left, a '### ' section listing each responsibility with how it is handed over, and a '### ' "
-        "timeline section with 3-4 bullets fitted to the days left. Under 250 words.\n\nFacts:\n" + _facts_block(f)
+        "timeline section with 3-4 bullets fitted to the days left. Include actual open_work task IDs and outstanding "
+        "documents_to_review, and identify unresolved handover obligations. Do not claim a task is completed. "
+        "Under 350 words.\n\nFacts:\n" + _facts_block(f)
     )
     return await complete(base_system(lang), prompt, lambda: _demo_handover_plan(f, lang), max_tokens=2500)
 

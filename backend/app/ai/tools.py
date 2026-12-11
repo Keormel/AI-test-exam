@@ -10,8 +10,9 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Department, Employee, Equipment, LeaveRequest, Policy, Process, SystemAccess
+from ..models import Department, Employee, Equipment, LeaveRequest, Policy, Process, SystemAccess, User
 from ..security import CurrentUser, can_view_employee
+from ..services.actions import SCHEMAS, LABELS
 from ..services.catalog import strip_accents
 from ..services.insights import build_insights, coverage_risks, dashboard_stats
 from ..services.leave import analyze_leave, leave_balance
@@ -99,6 +100,18 @@ TOOL_DEFINITIONS = [
     },
 ]
 
+TOOL_DEFINITIONS += [{"name": "prepare_" + kind,
+    "description": labels[1] + ". Prepare an expiring preview ONLY; user must confirm it in the UI. Ask for missing fields.",
+    "input_schema": schema.model_json_schema()} for kind, schema in SCHEMAS.items() for labels in [LABELS[kind]]]
+TOOL_DEFINITIONS += [
+    {"name": "get_action_context", "description": "Department and manager IDs available for new-hire forms.",
+     "input_schema": {"type": "object", "properties": {}}},
+    {"name": "find_leave_alternatives", "description": "Find up to three conflict-free periods near the requested date for your own leave.",
+     "input_schema": {"type": "object", "properties": {"start_date": {"type": "string"},
+                       "working_days_count": {"type": "integer", "minimum": 1, "maximum": 20}},
+                      "required": ["start_date", "working_days_count"]}},
+]
+
 
 class ToolError(Exception):
     pass
@@ -116,6 +129,40 @@ def _d(value: str | None, default: date) -> date:
 class Toolbox:
     def __init__(self, db: Session, actor: CurrentUser, lang: str):
         self.db, self.actor, self.lang = db, actor, lang
+        self.proposals = []
+
+    def get_action_context(self):
+        from ..security import manages
+        if self.actor.role not in ("admin", "manager"):
+            raise ToolError("Not permitted")
+        return {"departments": [{"id": d.id, "name": getattr(d, f"name_{self.lang}")}
+                                  for d in self.db.scalars(select(Department))],
+                "managers": [{"id": e.id, "name": e.full_name} for e in self.db.scalars(
+                    select(Employee).join(User, User.employee_id == Employee.id).where(Employee.status != "archived",
+                        User.role == "manager", User.is_active.is_(True))) if self.actor.role == "admin"
+                    or e.id == self.actor.employee_id or manages(self.db, self.actor, e)]}
+
+    def find_leave_alternatives(self, start_date: str, working_days_count: int):
+        from ..services.workdays import add_working_days, count_working_days
+        emp = self.actor.employee
+        if not emp or not 1 <= working_days_count <= 20:
+            raise ToolError("Invalid request")
+        start = max(_d(start_date, date.today()), date.today())
+        results = []
+        for offset in range(61):
+            first = start + timedelta(days=offset)
+            if count_working_days(first, first) == 0:
+                continue
+            last = add_working_days(first, working_days_count - 1)
+            from ..services.leave import validate_new_request
+            if validate_new_request(self.db, emp, "annual", first, last):
+                continue
+            analysis = analyze_leave(self.db, emp, "annual", first, last)
+            if analysis["recommendation"] == "approve":
+                results.append({"start_date": str(first), "end_date": str(last), "working_days": analysis["working_days"]})
+                if len(results) == 3:
+                    break
+        return results
 
     # ---------------------------------------------------------- helpers
 

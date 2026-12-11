@@ -37,14 +37,24 @@ def notify(
     body: tuple[str, str, str] | None = None,
     link: str | None = None,
     skip_user_id: int | None = None,
+    send_email: bool = True,
 ) -> None:
     """Title and body are (ro, en, ru) triples, so every reader gets the text in their interface language."""
     b_ro, b_en, b_ru = body or (None, None, None)
     for uid in set(user_ids):
         if uid == skip_user_id:
             continue
-        db.add(Notification(user_id=uid, title_ro=title[0], title_en=title[1], title_ru=title[2],
-                            body_ro=b_ro, body_en=b_en, body_ru=b_ru, link=link))
+        notification = Notification(user_id=uid, title_ro=title[0], title_en=title[1], title_ru=title[2],
+                                    body_ro=b_ro, body_en=b_en, body_ru=b_ru, link=link)
+        db.add(notification)
+        from .config import settings
+        if send_email and not getattr(settings, "seeding", False):
+            db.flush()
+            recipient = db.get(User, uid)
+            if recipient and recipient.is_active:
+                from .services.automation import enqueue
+                enqueue(db, f"notification:{notification.id}", "email.notification", {
+                    "to": recipient.email, "subject": title[0], "body": (b_ro or "") + ("\n" + link if link else "")})
 
 
 def users_with_role(db: Session, role: str) -> list[int]:

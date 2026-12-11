@@ -1,12 +1,13 @@
 """Turn ORM objects into JSON-ready dicts, applying privacy rules for the viewer."""
 
 from datetime import date
+import json
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .ai.generators import leave_explanation_template
-from .models import AuditLog, Employee, Equipment, LeaveRequest, Notification, Process, SystemAccess, Task
+from .models import AuditLog, Employee, Equipment, IntegrationJob, LeaveRequest, Notification, Process, SystemAccess, Task
 from .security import CurrentUser, can_view_employee, manages, mask_email, mask_value
 from .services.leave import leave_balance
 from .services.processes import can_complete_task, localized_ai_texts, process_progress
@@ -122,6 +123,17 @@ def process_full(db: Session, p: Process, viewer: CurrentUser, lang: str | None 
     })
     if lang:
         data.update(localized_ai_texts(p, lang))
+    if can_view_employee(db, viewer, p.employee):
+        signatures = {}
+        for job in db.scalars(select(IntegrationJob).where(IntegrationJob.process_id == p.id,
+                IntegrationJob.operation == "esign.request").order_by(IntegrationJob.id)):
+            payload = json.loads(job.payload_json)
+            signatures[payload.get("document_id")] = (job, payload)
+        for doc in data["documents"]:
+            if doc["id"] in signatures:
+                job, payload = signatures[doc["id"]]
+                doc["signature"] = {"status": job.status if payload.get("content") == doc["content"] else "superseded",
+                    "external_id": job.external_id, "updated_at": iso(job.updated_at), "job_id": job.id}
     return data
 
 

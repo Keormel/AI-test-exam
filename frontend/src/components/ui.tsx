@@ -133,7 +133,7 @@ export function AiModeBadge({ mode, model, error }: { mode: 'live' | 'demo' | nu
   if (!mode) return null
   if (mode === 'live')
     return (
-      <Badge tone="violet" icon={<Sparkles className="size-3" />} title={t('ai.live.hint', { model: model ?? 'Claude' })}>
+      <Badge tone="violet" icon={<Sparkles className="size-3" />} title={t('ai.live.hint', { model: model ?? 'Gemini' })}>
         {t('ai.live')}
       </Badge>
     )

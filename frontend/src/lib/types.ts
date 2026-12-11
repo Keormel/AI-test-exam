@@ -87,6 +87,7 @@ export interface TaskItem {
 }
 
 export interface DocumentItem {
+  signature?: { status: string; external_id: string | null; updated_at: string; job_id: number }
   id: number
   kind: 'required' | 'draft'
   code: string

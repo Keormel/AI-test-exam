@@ -83,6 +83,8 @@ def cancel(lang: ViewLang, process_id: int, db: Session = Depends(get_db), curre
     user = db.query(User).filter(User.employee_id == p.employee_id).first()
     if user:
         user.is_active = False
+    from ..services.automation import on_hire_cancelled
+    on_hire_cancelled(db, p)
     log_action(db, current, "onboarding.cancelled", "process", p.id, employee=p.employee.full_name)
     db.commit()
     return process_full(db, p, current, lang)
@@ -142,6 +144,8 @@ def update_document(lang: ViewLang, document_id: int, body: DocumentUpdateIn, db
         if d.kind != "draft":
             raise HTTPException(422, "document.not_editable")
         d.content = body.content
+        if body.status != "approved":
+            d.status = "draft"
         if d.code == "welcome_email":
             p.welcome_email = body.content
             if p.ai_facts_json:  # a person edited it: stop rebuilding the template text
@@ -149,6 +153,8 @@ def update_document(lang: ViewLang, document_id: int, body: DocumentUpdateIn, db
                 facts["_welcome_edited"] = True
                 p.ai_facts_json = json.dumps(facts, ensure_ascii=False)
     d.updated_at = now()
+    from ..services.automation import on_document_change
+    on_document_change(db, d)
     log_action(db, current, "document.updated", "document", d.id, document=d.title_ro, employee=p.employee.full_name,
                status=d.status, edited=body.content is not None)
     db.commit()
@@ -161,6 +167,7 @@ async def assistant_chat(body: ChatIn, lang: Lang = "ro", db: Session = Depends(
     toolbox = Toolbox(db, current, lang)
     history = [m.model_dump() for m in body.messages]
     result = await chat(toolbox, history)
+    result["proposals"] = list({p["id"]: p for p in toolbox.proposals}.values())
     log_action(db, current, "ai.assistant_query", None, None, mode=result["mode"], tools=result.get("tools_used", []),
                question=body.messages[-1].content[:160])
     db.commit()

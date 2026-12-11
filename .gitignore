@@ -6,7 +6,7 @@ backend/.pytest_cache/
 backend/data/*.db
 backend/data/*.db-*
 backend/.env
-
+artifacts/
 # Node
 frontend/node_modules/
 frontend/dist/

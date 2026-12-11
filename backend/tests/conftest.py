@@ -12,6 +12,7 @@ logging.getLogger("httpx2").setLevel(logging.WARNING)
 _tmp = Path(tempfile.mkdtemp(prefix="relevo-test-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{(_tmp / 'test.db').as_posix()}"
 os.environ["AI_MODE"] = "demo"
+os.environ["AUTOMATION_WORKER_ENABLED"] = "false"
 os.environ["DEMO_MODE"] = "true"
 os.environ["SECRET_KEY"] = "test-secret"
 

@@ -248,6 +248,55 @@ class AuditLog(Base):
         return json.loads(self.details_json or "{}")
 
 
+class ActionProposal(Base):
+    __tablename__ = "action_proposals"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(40))
+    payload_json: Mapped[str] = mapped_column(Text)
+    preview_json: Mapped[str] = mapped_column(Text)
+    lang: Mapped[str] = mapped_column(String(2), default="ro")
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    result_json: Mapped[str | None] = mapped_column(Text)
+
+
+class AutomationPolicy(Base):
+    __tablename__ = "automation_policies"
+    manager_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    max_days: Mapped[int] = mapped_column(Integer, default=3)
+    min_notice_days: Mapped[int] = mapped_column(Integer, default=10)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class IntegrationJob(Base):
+    __tablename__ = "integration_jobs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dedupe_key: Mapped[str] = mapped_column(String(180), unique=True)
+    operation: Mapped[str] = mapped_column(String(40))
+    payload_json: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    run_after: Mapped[datetime] = mapped_column(DateTime, default=now)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime)
+    last_error: Mapped[str | None] = mapped_column(String(100))
+    external_id: Mapped[str | None] = mapped_column(String(200))
+    result_json: Mapped[str | None] = mapped_column(Text)
+    process_id: Mapped[int | None] = mapped_column(ForeignKey("processes.id"))
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"))
+    leave_id: Mapped[int | None] = mapped_column(ForeignKey("leave_requests.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
+class AutomationReceipt(Base):
+    __tablename__ = "automation_receipts"
+    key: Mapped[str] = mapped_column(String(180), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+
 class Notification(Base):
     __tablename__ = "notifications"
 

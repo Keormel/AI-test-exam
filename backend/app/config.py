@@ -35,13 +35,33 @@ class Settings:
         self.secret_key: str = secret or secrets.token_hex(32)
         self.token_ttl_hours: int = int(_env("TOKEN_TTL_HOURS", "12"))
 
-        # AI: "auto" uses the live model when an API key or auth token is present,
-        # "live" always calls the API (credentials resolved by the Anthropic SDK),
-        # "demo" never calls the API and uses clearly labelled simulated output.
+        # auto: Gemini when GEMINI_API_KEY/GOOGLE_API_KEY is configured.
+        # live: attempt Gemini; failures use a clearly labelled local fallback.
+        # demo: never call an AI provider.
         self.ai_mode_setting: str = _env("AI_MODE", "auto").strip().lower()
-        self.ai_model: str = _env("AI_MODEL", "claude-opus-5-5")
-        self.ai_effort: str = _env("AI_EFFORT", "low")
+        self.ai_model: str = _env("AI_MODEL", "gemini-flash-latest")
         self.ai_timeout_seconds: float = float(_env("AI_TIMEOUT_SECONDS", "60"))
+        self.worker_enabled = _bool("AUTOMATION_WORKER_ENABLED", True)
+        self.worker_interval = max(10, int(_env("AUTOMATION_INTERVAL_SECONDS", "30")))
+        self.external_enabled = _bool("EXTERNAL_ACTIONS_ENABLED", False)
+        self.smtp_host = _env("SMTP_HOST", "")
+        self.smtp_port = int(_env("SMTP_PORT", "587"))
+        self.smtp_user = _env("SMTP_USER", "")
+        self.smtp_password = _env("SMTP_PASSWORD", "")
+        self.smtp_from = _env("SMTP_FROM", "")
+        self.smtp_tls = _bool("SMTP_STARTTLS", True)
+        self.graph_tenant = _env("GRAPH_TENANT_ID", "")
+        self.graph_client = _env("GRAPH_CLIENT_ID", "")
+        self.graph_secret = _env("GRAPH_CLIENT_SECRET", "")
+        self.graph_mailbox = _env("GRAPH_CALENDAR_MAILBOX", "")
+        self.graph_domain = _env("GRAPH_USER_DOMAIN", "")
+        self.graph_groups = _env("GRAPH_ACCESS_GROUPS_JSON", "{}")
+        self.esign_url = _env("ESIGN_CONNECTOR_URL", "")
+        self.esign_token = _env("ESIGN_CONNECTOR_TOKEN", "")
+        self.esign_provider = _env("ESIGN_PROVIDER", "docusign")
+        self.docusign_base = _env("DOCUSIGN_BASE_URL", "https://demo.docusign.net/restapi")
+        self.docusign_account = _env("DOCUSIGN_ACCOUNT_ID", "")
+        self.docusign_token = _env("DOCUSIGN_ACCESS_TOKEN", "")
 
         self.demo_mode: bool = _bool("DEMO_MODE", True)
         self.cors_origins: list[str] = [
@@ -55,7 +75,7 @@ class Settings:
             return False
         if self.ai_mode_setting == "live":
             return True
-        return bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"))
+        return bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
 
 
 settings = Settings()

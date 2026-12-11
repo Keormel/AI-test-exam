@@ -1,6 +1,8 @@
 """Relevo HR - FastAPI application entry point."""
 
 import logging
+import asyncio
+from contextlib import suppress
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -13,7 +15,7 @@ from sqlalchemy import select
 from .config import settings
 from .database import Base, SessionLocal, engine
 from .models import User
-from .routers import auth, core, leave, processes
+from .routers import auth, core, leave, processes, automation
 from .services.processes import ProcessError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -22,7 +24,15 @@ log = logging.getLogger("relevo")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     startup()
-    yield
+    from .services.automation import worker
+    task = asyncio.create_task(worker()) if settings.worker_enabled else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(title="Relevo HR API", version="1.0.0", lifespan=lifespan)
@@ -76,7 +86,7 @@ def health():
     return {"status": "ok"}
 
 
-for r in (auth.router, core.router, leave.router, processes.router):
+for r in (auth.router, core.router, leave.router, processes.router, automation.router):
     app.include_router(r)
 
 

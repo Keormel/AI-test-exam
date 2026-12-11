@@ -70,6 +70,9 @@ function MyLeave({ autoFocus }: { autoFocus: boolean }) {
   const [previewLoading, setPreviewLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<LeaveRequest | null>(null)
+  const [alternatives, setAlternatives] = useState<{ start_date: string; end_date: string }[] | null>(null)
+  const [finding, setFinding] = useState(false)
+  useEffect(() => setAlternatives(null), [type, start, end])
   const startRef = useRef<HTMLInputElement>(null)
   const balance = useLoad(() => get<Balance>('/leave/balance', { year: start.slice(0, 4) }), [start.slice(0, 4)])
 
@@ -116,6 +119,13 @@ function MyLeave({ autoFocus }: { autoFocus: boolean }) {
   }
 
   const errors = preview?.errors ?? []
+  const findAlternatives = async () => {
+    if (!preview?.analysis) return
+    setFinding(true)
+    try { setAlternatives(await post('/leave/alternatives', { start_date: start, working_days_count: preview.analysis.working_days })) }
+    catch (err) { toast(errorText(err), 'error') }
+    finally { setFinding(false) }
+  }
   return (
     <div className="grid gap-5 xl:grid-cols-[1.1fr_1fr]">
       <Card>
@@ -156,6 +166,10 @@ function MyLeave({ autoFocus }: { autoFocus: boolean }) {
             <p className="text-xs text-stone-500">{t('ai.not_decision')}</p>
             <Button type="submit" loading={submitting} disabled={errors.length > 0}>{submitting ? t('leave.form.submitting') : t('leave.form.submit')}</Button>
           </div>
+          {type === 'annual' && preview?.analysis && preview.analysis.working_days > 0 && preview.analysis.working_days <= 20 && preview.analysis.recommendation !== 'approve' && <div className="space-y-2 sm:col-span-2">
+            <Button type="button" variant="secondary" loading={finding} onClick={findAlternatives}>{t('auto.alternatives')}</Button>
+            {alternatives && <div className="flex flex-wrap gap-2">{alternatives.length === 0 ? <p className="text-xs text-stone-500">{t('auto.no_alternatives')}</p> : alternatives.map((a) => <Button type="button" key={a.start_date} size="sm" variant="ghost" onClick={() => { setStart(a.start_date); setEnd(a.end_date) }}>{fmtRange(a.start_date, a.end_date, lang)}</Button>)}</div>}
+          </div>}
         </form>
         {result && (
           <div className="mx-5 mb-5 animate-slide-up rounded-xl border border-pine-200 bg-pine-50 p-4 text-sm dark:border-pine-800 dark:bg-pine-950/50">

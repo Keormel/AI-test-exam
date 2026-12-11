@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Bot, Cog, Database, RotateCcw, SendHorizontal, Sparkles } from 'lucide-react'
-import { post } from '../lib/api'
+import { get, post } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useI18n } from '../lib/i18n'
 import { Markdown } from '../components/Markdown'
+import { ActionPreview, type ActionProposal } from '../components/ActionPreview'
+import { addDays, toIso } from '../lib/format'
 import { AiModeBadge, Avatar, Button, Card, cx, PageHeader } from '../components/ui'
 
 interface ChatTurn {
@@ -29,6 +31,13 @@ export default function Assistant() {
   })
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [proposals, setProposals] = useState<ActionProposal[]>([])
+  useEffect(() => {
+    let active = true
+    setProposals([])
+    get<ActionProposal[]>('/assistant/actions').then((items) => { if (active) setProposals(items) }).catch(() => {})
+    return () => { active = false }
+  }, [user?.id])
   const endRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -45,7 +54,8 @@ export default function Assistant() {
     setBusy(true)
     try {
       const history = next.slice(-20).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) }))
-      const res = await post<{ answer: string; mode: 'live' | 'demo'; tools_used: string[]; error?: string | null }>('/assistant/chat', { messages: history }, { lang })
+      const res = await post<{ answer: string; mode: 'live' | 'demo'; tools_used: string[]; error?: string | null; proposals?: ActionProposal[] }>('/assistant/chat', { messages: history }, { lang })
+      setProposals((old) => [...old.filter((p) => !res.proposals?.some((n) => n.id === p.id)), ...(res.proposals ?? [])])
       setTurns([...next, { role: 'assistant', content: res.answer, mode: res.mode, tools: res.tools_used, error: res.error ?? null }])
     } catch (err) {
       setTurns([...next, { role: 'assistant', content: `${t('asst.error')} (${errorText(err)})`, error: 'request' }])
@@ -85,6 +95,7 @@ export default function Assistant() {
                 <div className="flex items-start gap-2 rounded-xl bg-stone-50 p-3 text-xs text-stone-600 dark:bg-stone-800/50 dark:text-stone-300"><Sparkles className="mt-0.5 size-4 shrink-0 text-(color:--viz-ai)" />{t('asst.cap.ai')}</div>
               </div>
               <div className="mt-6 flex flex-wrap justify-center gap-2">
+                <button onClick={() => ask(t('auto.chat.leave', { start: toIso(addDays(new Date(), 30)), end: toIso(addDays(new Date(), 32)) }))} className="rounded-full border border-violet-200 px-3 py-1.5 text-xs font-medium text-violet-700 dark:border-violet-800 dark:text-violet-300">{t('auto.chat.leave', { start: toIso(addDays(new Date(), 30)), end: toIso(addDays(new Date(), 32)) })}</button>
                 {suggestions.map((s) => (
                   <button key={s} onClick={() => ask(t(s))} className="rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:border-violet-300 hover:bg-violet-50 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200 dark:hover:border-violet-700 dark:hover:bg-violet-950/40">
                     {t(s)}
@@ -125,6 +136,7 @@ export default function Assistant() {
               </div>
             </div>
           )}
+          {proposals.map((p) => <ActionPreview key={p.id} proposal={p} />)}
           <div ref={endRef} />
         </div>
         <form onSubmit={submit} className="flex items-end gap-2 border-t border-stone-100 p-3 dark:border-stone-800">

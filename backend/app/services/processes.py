@@ -266,6 +266,8 @@ def approve_onboarding(db: Session, actor: CurrentUser, process: Process) -> Non
     process.status = "in_progress"
     process.approved_by_id = actor.id
     process.approved_at = now()
+    from .automation import on_hire_approved
+    on_hire_approved(db, process)
     user = db.scalar(select(User).where(User.employee_id == process.employee_id))
     if user:
         user.is_active = True
@@ -336,13 +338,19 @@ async def create_offboarding(db: Session, actor: CurrentUser, data, lang: str) -
             r.working_days = count_working_days(r.start_date, r.end_date)
             trimmed += 1
     db.flush()
+    from .automation import on_leave_change
+    for changed_leave in db.scalars(select(LeaveRequest).where(LeaveRequest.employee_id == employee.id)):
+        if changed_leave.end_date >= data.last_day or changed_leave.status == "cancelled":
+            on_leave_change(db, changed_leave)
     unused = _unused_leave(db, employee, data.last_day)
     process.unused_leave_days = unused
 
     reassigned = 0
+    open_work = []
     if receiver:
         for t in db.scalars(select(Task).join(Process).where(Task.assignee_employee_id == employee.id, Task.status == "todo",
                                                              Process.employee_id != employee.id)):
+            open_work.append({"task_id": t.id, "title": t.title_en, "due_date": str(t.due_date), "process_id": t.process_id})
             t.assignee_employee_id = receiver.id
             reassigned += 1
 
@@ -353,6 +361,10 @@ async def create_offboarding(db: Session, actor: CurrentUser, data, lang: str) -
     tenure = max(0, (data.last_day - employee.hire_date).days // 365)
     neutral = offboarding_facts(employee, manager.full_name if manager else "-", receiver.full_name if receiver else None,
                                 data.last_day, count_working_days(date.today(), data.last_day), data.reason, tenure, data.notes)
+    neutral["open_work"] = open_work[:50]
+    neutral["documents_to_review"] = [{"title": d.title_en, "status": d.status} for d in db.scalars(
+        select(Document).join(Process).where(Process.employee_id == employee.id,
+            Document.status.in_(("pending", "draft"))).limit(50))]
     facts = localize_facts(neutral, lang)
     plan, (questions, q_result) = await asyncio.gather(gen.handover_plan(facts, lang), gen.exit_questions(facts, lang))
     ai_mode = "live" if "live" in (plan.mode, q_result.mode) else "demo"
@@ -428,6 +440,10 @@ async def create_offboarding(db: Session, actor: CurrentUser, data, lang: str) -
            "Выдать справку и передать документы сотруднику", "human", "hr", due=L)
 
     db.flush()
+    if actor.role == "manager":
+        process.approved_by_id, process.approved_at = actor.id, now()
+        from .automation import on_departure_authorized
+        on_departure_authorized(db, process)
     log_action(db, actor, "offboarding.created", "process", process.id, employee=employee.full_name,
                last_day=L.isoformat(), reason=data.reason, cancelled_leaves=cancelled, reassigned=reassigned, ai=ai_mode)
     recipients = set(approver_user_ids(db, employee)) | set(users_with_role(db, "admin"))

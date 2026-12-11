@@ -1,4 +1,5 @@
 import { ru } from './dict.ru'
+import { AUTOMATION_DICTS } from './automation.dict'
 
 // Interface strings. Romanian is the primary language, English the secondary one.
 // Rule for this project: only plain hyphens, never em or en dashes.
@@ -408,7 +409,7 @@ const ro = {
   'asst.intro': 'Pot verifica solduri de concediu, absențe, conflicte de planificare, procese de onboarding și offboarding, politici interne și pot pregăti drafturi. Răspund doar din datele pe care rolul tău le poate vedea.',
   'asst.capabilities': 'Ce face fiecare parte',
   'asst.cap.rules': 'Automatizare programată: calcule de zile, solduri, suprapuneri, acoperire, permisiuni.',
-  'asst.cap.ai': 'AI: înțelege întrebarea, alege ce date consultă, explică și redactează.',
+  'asst.cap.ai': 'Gemini: explică, redactează și pregătește acțiuni pentru confirmare.',
   'asst.s1': 'Câte zile de concediu mai am?',
   'asst.s2': 'Cine este în concediu săptămâna aceasta?',
   'asst.s3': 'Există conflicte de planificare în următoarele 30 de zile?',
@@ -462,7 +463,7 @@ const ro = {
   'set.ai.mode': 'Mod curent',
   'set.ai.model': 'Model',
   'set.ai.how': 'Cum se activează AI-ul live',
-  'set.ai.how_text': 'Setează ANTHROPIC_API_KEY în fișierul backend/.env (sau AI_MODE=live după `ant auth login`) și repornește backend-ul.',
+  'set.ai.how_text': 'Setează GEMINI_API_KEY în fișierul backend/.env și repornește backend-ul.',
   'set.split': 'Automatizare vs. AI vs. decizie umană',
   'set.privacy': 'Protecția datelor',
   'set.privacy.1': 'CNP-ul, adresa, telefonul și emailul personal sunt mascate pentru manageri și colegi.',
@@ -989,7 +990,7 @@ const en: Record<DictKey, string> = {
   'asst.intro': 'I can check leave balances, absences, scheduling conflicts, onboarding and offboarding processes, company policies, and prepare drafts. I only answer from data your role is allowed to see.',
   'asst.capabilities': 'What each part does',
   'asst.cap.rules': 'Programmed automation: day counts, balances, overlaps, coverage, permissions.',
-  'asst.cap.ai': 'AI: understands the question, picks the data to consult, explains and drafts.',
+  'asst.cap.ai': 'Gemini: explains, drafts and prepares actions for confirmation.',
   'asst.s1': 'How many leave days do I have left?',
   'asst.s2': 'Who is on leave this week?',
   'asst.s3': 'Are there scheduling conflicts in the next 30 days?',
@@ -1043,7 +1044,7 @@ const en: Record<DictKey, string> = {
   'set.ai.mode': 'Current mode',
   'set.ai.model': 'Model',
   'set.ai.how': 'How to enable live AI',
-  'set.ai.how_text': 'Set ANTHROPIC_API_KEY in backend/.env (or AI_MODE=live after `ant auth login`) and restart the backend.',
+  'set.ai.how_text': 'Set GEMINI_API_KEY in backend/.env and restart the backend.',
   'set.split': 'Automation vs. AI vs. human decision',
   'set.privacy': 'Data protection',
   'set.privacy.1': 'Personal ID, address, phone and personal email are masked for managers and colleagues.',
@@ -1163,4 +1164,4 @@ const en: Record<DictKey, string> = {
   'audit.group.auth': 'Sign-in',
 }
 
-export const DICTS = { ro, en, ru }
+export const DICTS = { ro: { ...ro, ...AUTOMATION_DICTS.ro }, en: { ...en, ...AUTOMATION_DICTS.en }, ru: { ...ru, ...AUTOMATION_DICTS.ru } }

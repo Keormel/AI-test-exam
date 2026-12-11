@@ -306,9 +306,8 @@ def test_live_mode_without_credentials_falls_back_to_labelled_demo(monkeypatch):
     from app.config import settings
 
     monkeypatch.setattr(settings, "ai_mode_setting", "live")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
-    monkeypatch.setenv("ANTHROPIC_PROFILE", "relevo-test-missing-profile")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     result = asyncio.run(complete("system", "prompt", lambda: "template text", 100))
     assert result.mode == "demo"
     assert result.error
